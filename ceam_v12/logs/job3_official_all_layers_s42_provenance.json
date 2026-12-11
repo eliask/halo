@@ -1,0 +1,25 @@
+{
+  "image_digest": "unset",
+  "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition, 97887 MiB",
+  "base_model": "thinkingmachines/Inkling-2-Mini",
+  "revision": "fcd43a4241eb71e9f56f5f4d4bb125438cc613d9",
+  "config_path": "ceam_v12/configs/ceam_v12_all_layers_matched_s42.yaml",
+  "seed": 42,
+  "eval_batch_size": 4,
+  "train_wall_seconds": 2190,
+  "eval_wall_seconds": 1199,
+  "total_wall_seconds": 3392,
+  "sha256": {
+    "data/eval_id.jsonl": "a2bfcadd772e48004e4b6ae720ba85e5c34706d8144216a5e19d744b62828be4",
+    "data/eval_id_fresh_s9001.jsonl": "a547ea3726ce5256aea6315e94287318d9f218f656bd9d470b1427fc7fb68339",
+    "data/eval_ood_fresh_s9002.jsonl": "4d600e198da248f8df361e88daeb8f40e7031ef79b70f3c572af098f803da1bf",
+    "data/eval_ood_templates.jsonl": "6209921e15cb85dea124f722c4e1c8d3b0bd77d6ac5be9256af649c624208b63",
+    "data/train_sft.jsonl": "7b77bd24bd4fdc3d383054261f05aaab2b0975a6b4ecc306a0745a909acd191c",
+    "data/val_sft.jsonl": "80b0c1e943b5c2603f9e52a3d2d0c9bec8d76544bb13db0f505155a004e03d81",
+    "adapter/adapter_config.json": "63e8ffa1c09897c3a65c0d82cff9a6a5a7aad3146cab1caf5f885056a6942dff",
+    "adapter/adapter_model.safetensors": "c96177278c41fec9f97bca236a6551a775b8f176dd7c3320504612f0557f5d0c",
+    "eval/eval_summary.json": "2b9bfacb8b7342d2296e6c1385808b4eb7a54206c6181db39df82aa567d3a5de",
+    "eval/predictions.jsonl": "20970d94c16d6a842f49cbb8f4a3f94b14aef939938b33892ba3d019f1151b08",
+    "eval/general_screen_predictions.jsonl": "046e876604f817a3db6a925ef4c6ebd91199abda683d23177161907669ebf6f0"
+  }
+}

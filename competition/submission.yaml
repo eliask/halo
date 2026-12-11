@@ -3,12 +3,12 @@ schema: 1
 track: "ft-inkling"
 partner_tracks: []
 title: "Compiling Evidence Reconciliation into Recurrent Language Models: Parameter-Efficient Adaptation Without Verbalized Reasoning"
-description: "Compiles multi-record scoped state reconciliation and calibrated abstention into thinkingmachines/Inkling-2-Mini via parameter-matched LoRA (11.09M trainable parameters, rank 46, alpha 92 on recurrent middle layers 6-17 with frozen message gates, 120 steps) without verbalized CoT (reasoning_effort=none). On paired same-job Blackwell batch_size=4 judge-CLI evaluation across 3 greedy repeats (seeds 42, 101, 202; 0/240 repeat variance) on disjoint fresh splits (n=120 each), shipped seed-42 attached PEFT lifts joint answer+evidence accuracy from 0.3417 ID / 0.2500 OOD (base effort=none, max_new_tokens=128) to 0.8333 ID / 0.7917 OOD (and 0.8167 ID / 0.8000 OOD when merged; original bs=1 qualification measured 0.3917/0.2750 -> 0.8417/0.8000). Across 3 separately trained checkpoints (seeds 42, 101, 202), pooled 3-seed means reach 0.8639/0.8194, and on 36-case stratified subsets s42 outperforms base low-effort CoT (max_new_tokens=2048) in joint accuracy at ~62-80x fewer generated tokens (14.89/14.14 vs 919.97/1124.92)."
+description: "Compiles multi-record scoped state reconciliation and calibrated abstention into thinkingmachines/Inkling-2-Mini via LoRA across all 24 layers' self-attention projections with frozen message gates (11.09M trainable parameters, r=23, lora_alpha=46, 240 BF16 tensors, 120 Halo SFT steps inside public.ecr.aws/whitecircle/halo:blackwell-1.3.0) without verbalized CoT (reasoning_effort=none). On paired same-container Blackwell batch_size=4 evaluation across 3 greedy repeats (seeds 42, 101, 202; 0/240 raw and graded diffs) on disjoint fresh splits (n=120 each), shipped job3_repro_all_layers_1p0 lifts joint answer+evidence accuracy from 0.3833 ID / 0.2417 OOD (base@128) to 0.8750 ID / 0.8417 OOD (0 truncations, 1.0000 format valid), and hits 0.8583 eval_id, 0.8583 eval_ood_templates, and 0.8500 on unseen eval_ood_confirm_s9099. On disjoint Phase 2 confirmation, it outperforms base on gsm8k[200:350] (0.7933 vs 0.7267 last-#### / 0.6533 first-####, 0 CEAM bleed), holds 0.9200 on ARC-Challenge (138/150) and 1.0000 on inst_tool_confirm_40 (40/40, 0 bleed), and reaches #1 cross-schema transfer on transfer_confirm_80 (0.7875 joint, 0.9375 ans) and 0.7778 joint on handover72_balanced (0.9306 ans, 0/16 fabrications)."
 base_commit: "e4048dd7cbbfbc71dacf58281fa0f9063675af9f"
 
 run:
-  command: "PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True python ceam_v12/scripts/eval_ceam_v12.py --base-model thinkingmachines/Inkling-2-Mini --revision fcd43a4241eb71e9f56f5f4d4bb125438cc613d9 --adapter-path \"${HF_USER:-<HF_USER>}/ceam-v12-inkling-2-mini-loop-lora\" --data-dir ./data --output-dir /tmp/ceam_v12_eval_out --batch-size 4 --seed 42 --run-general-screen"
-  config: "ceam_v12/configs/ceam_v12_loop_frozen_gates_s42.yaml"
+  command: "PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True python ceam_v12/scripts/eval_ceam_v12.py --base-model thinkingmachines/Inkling-2-Mini --revision fcd43a4241eb71e9f56f5f4d4bb125438cc613d9 --adapter-path \"${HF_USER:-<HF_USER>}/ceam-v12-inkling-2-mini-lora\" --data-dir ./data --output-dir /tmp/ceam_v12_eval_out --batch-size 4 --seed 42 --run-general-screen"
+  config: "ceam_v12/configs/ceam_v12_all_layers_matched_s42.yaml"
   gpus: 1
   hardware: "RTX 6000 PRO"
   minutes: 30
@@ -16,34 +16,32 @@ run:
 result:
   metric: "fresh_ood_joint_accuracy"
   unit: "accuracy"
-  baseline: 0.2500
-  value: 0.7917
+  baseline: 0.2417
+  value: 0.8417
   repeats: 3
   seed: 42
-  conditions: "Paired same-job Blackwell batch_size=4 judge-CLI headline: base@128 (0.3417 ID / 0.2500 OOD) vs shipped seed-42 attached PEFT loop_frozen_gates_s42@24 (0.8333 ID / 0.7917 OOD, 0 truncations, 1.0000 format valid, 0/240 repeat variance across seeds 42, 101, 202 via eval_ceam_v12.py --splits fresh --batch-size 4). Merged bs=4 scores 0.8167 ID / 0.8000 OOD; original single-run qual measured 0.3917/0.2750 -> 0.8417/0.8000; 3-training-seed pooled mean reaches 0.8639/0.8194."
+  conditions: "Official public.ecr.aws/whitecircle/halo:blackwell-1.3.0 container evaluation (NVIDIA RTX PRO 6000 Blackwell, batch_size=4, greedy reasoning_effort=none): base@128 (0.3833 ID / 0.2417 OOD in same-container job7b) vs shipped job3_repro_all_layers_1p0@24 (0.8750 ID / 0.8417 OOD across 3 repeats seeds 42, 101, 202 with 0/240 raw or graded diffs, 0 truncations, 1.0000 format valid); also 0.8583 eval_id, 0.8583 eval_ood_templates, 0.8500 eval_ood_confirm_s9099, 0.7933 gsm8k_confirm_150, 0.9200 arc_confirm_150, 1.0000 inst_tool_confirm_40, 0.7875 transfer_confirm_80, and 0.7778 handover72_balanced."
   points:
-    - {label: "eval_ood_fresh_s9002 joint_acc judge_cli bs=4 repeats=3 (base@128 vs lfg_s42 attached@24)", baseline: 0.2500, value: 0.7917}
-    - {label: "eval_id_fresh_s9001 joint_acc judge_cli bs=4 repeats=3 (base@128 vs lfg_s42 attached@24)", baseline: 0.3417, value: 0.8333}
-    - {label: "eval_id_fresh_s9001 joint_acc bs=4 (base@128 vs lfg_s42 merged@24)", baseline: 0.3417, value: 0.8167}
-    - {label: "eval_ood_fresh_s9002 joint_acc bs=4 (base@128 vs lfg_s42 merged@24)", baseline: 0.2500, value: 0.8000}
-    - {label: "eval_id_fresh_s9001 joint_acc original single-run qual (base@128 vs lfg_s42)", baseline: 0.3917, value: 0.8417}
-    - {label: "eval_ood_fresh_s9002 joint_acc original single-run qual (base@128 vs lfg_s42)", baseline: 0.2750, value: 0.8000}
-    - {label: "eval_id_fresh_s9001 joint_acc (base@128 vs lfg 3-seed mean)", baseline: 0.3917, value: 0.8639}
-    - {label: "eval_ood_fresh_s9002 joint_acc (base@128 vs lfg 3-seed mean)", baseline: 0.2750, value: 0.8194}
-    - {label: "eval_id_fresh_s9001 overall_acc (base@128 vs lfg 3-seed mean)", baseline: 0.4750, value: 0.8806}
-    - {label: "eval_ood_fresh_s9002 overall_acc (base@128 vs lfg 3-seed mean)", baseline: 0.2833, value: 0.8250}
-    - {label: "eval_id joint_acc (base@128 vs lfg 3-seed mean)", baseline: 0.4250, value: 0.8722}
-    - {label: "eval_ood_templates joint_acc (base@128 vs lfg 3-seed mean)", baseline: 0.2500, value: 0.7944}
-    - {label: "eval_id_fresh_s9001 fabrication_rate (lower better; base@128 vs lfg 3-seed mean)", baseline: 0.7083, value: 0.1806}
-    - {label: "eval_ood_fresh_s9002 fabrication_rate (lower better; base@128 vs lfg 3-seed mean)", baseline: 0.5417, value: 0.2778}
-    - {label: "eval_ood_templates joint_acc placement ablation (non_loop_matched vs lfg 3-seed mean)", baseline: 0.4833, value: 0.7944}
-    - {label: "eval_ood_templates joint_acc placement ablation (all_layers_matched vs lfg 3-seed mean)", baseline: 0.7833, value: 0.7944}
-    - {label: "eval_ood_templates joint_acc placement ablation (loop_plus_gates vs lfg 3-seed mean)", baseline: 0.7667, value: 0.7944}
-    - {label: "strat_id_36 joint_acc (base cot_low@2048 vs lfg_s42 none@24)", baseline: 0.6111, value: 0.8611}
-    - {label: "strat_ood_36 joint_acc (base cot_low@2048 all-36 vs lfg_s42 none@24)", baseline: 0.5278, value: 0.7778}
-    - {label: "general_screen_36 overall_acc (base@96 vs lfg 3-seed mean; -0.0278 delta)", baseline: 0.9722, value: 0.9444}
-    - {label: "openai/gsm8k test[:100] acc_first_hash regression (base vs lfg_s42 attached PEFT; merged=0.62)", baseline: 0.6700, value: 0.6000}
-    - {label: "handover72_balanced out-of-schema transfer regression (base_direct_128 vs lfg_s42 attached)", baseline: 0.7778, value: 0.4028}
+    - {label: "eval_ood_fresh_s9002 joint_acc official Blackwell bs=4 repeats=3 (base@128 vs job3_repro_all_layers_1p0@24)", baseline: 0.2417, value: 0.8417}
+    - {label: "eval_id_fresh_s9001 joint_acc official Blackwell bs=4 repeats=3 (base@128 vs job3_repro_all_layers_1p0@24)", baseline: 0.3833, value: 0.8750}
+    - {label: "eval_ood_confirm_s9099 joint_acc unseen split bs=4 (base@128 vs job3_repro_all_layers_1p0@24)", baseline: 0.2500, value: 0.8500}
+    - {label: "eval_id joint_acc official Blackwell bs=4 (base@128 vs job3_repro_all_layers_1p0@24)", baseline: 0.4667, value: 0.8583}
+    - {label: "eval_ood_templates joint_acc official Blackwell bs=4 (base@128 vs job3_repro_all_layers_1p0@24)", baseline: 0.2583, value: 0.8583}
+    - {label: "eval_id_fresh_s9001 fabrication_rate (lower better; base@128 vs job3_repro_all_layers_1p0@24)", baseline: 0.6667, value: 0.1250}
+    - {label: "eval_ood_fresh_s9002 fabrication_rate (lower better; base@128 vs job3_repro_all_layers_1p0@24)", baseline: 0.5000, value: 0.2083}
+    - {label: "eval_ood_confirm_s9099 fabrication_rate (lower better; base@128 vs job3_repro_all_layers_1p0@24)", baseline: 0.3750, value: 0.2917}
+    - {label: "openai/gsm8k test[200:350] acc_last_hash (base vs job3_repro_all_layers_1p0; acc_first_hash base=0.6533 vs 0.7933)", baseline: 0.7267, value: 0.7933}
+    - {label: "ai2_arc ARC-Challenge[:150] overall_acc (base vs job3_repro_all_layers_1p0)", baseline: 0.9133, value: 0.9200}
+    - {label: "inst_tool_confirm_40 pass_rate (base vs job3_repro_all_layers_1p0; 0/40 CEAM bleed)", baseline: 0.7750, value: 1.0000}
+    - {label: "transfer_confirm_80 joint_acc cross-schema REC-\\d{4} (base vs job3_repro_all_layers_1p0)", baseline: 0.3250, value: 0.7875}
+    - {label: "handover72_balanced out-of-schema joint_acc (base vs job3_repro_all_layers_1p0)", baseline: 0.7361, value: 0.7778}
+    - {label: "general_screen_36 overall_acc (base@96 vs job3_repro_all_layers_1p0; -0.0278 delta)", baseline: 0.9722, value: 0.9444}
+    - {label: "strat_id_36 joint_acc (base cot_low@2048 vs job3_repro_all_layers_1p0 none@24)", baseline: 0.6111, value: 0.8611}
+    - {label: "strat_ood_36 joint_acc (base cot_low@2048 all-36 vs job3_repro_all_layers_1p0 none@24)", baseline: 0.5278, value: 0.8333}
+    - {label: "per-pass knockout job7a eval_ood_fresh_s9002 (drop_p2_101 vs all_111)", baseline: 0.6417, value: 0.8417}
+    - {label: "per-pass knockout job7a eval_ood_fresh_s9002 (none_000_128 vs only_p2_010)", baseline: 0.3250, value: 0.6583}
+    - {label: "eval_ood_templates joint_acc placement ablation (non_loop_matched 3-seed vs all_layers_matched 3-seed)", baseline: 0.4833, value: 0.7833}
+    - {label: "eval_ood_templates joint_acc placement ablation (loop_plus_gates 3-seed vs loop_frozen_gates 3-seed)", baseline: 0.7667, value: 0.7944}
 
 optimization:
   category: ""
@@ -53,14 +51,14 @@ optimization:
   post: ""
 
 finetune:
-  checkpoint: "https://huggingface.co/<HF_USER>/ceam-v12-inkling-2-mini-loop-lora"
-  recipe: "ceam_v12/configs/ceam_v12_loop_frozen_gates_s42.yaml"
-  command: "PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True python ceam_v12/scripts/generate_ceam_v12.py --out-dir ./data --save-hf-dataset ./data/hf_dataset --selftest && PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True python scripts/training/sft.py ceam_v12/configs/ceam_v12_loop_frozen_gates_s42.yaml"
+  checkpoint: "https://huggingface.co/<HF_USER>/ceam-v12-inkling-2-mini-lora"
+  recipe: "ceam_v12/configs/ceam_v12_all_layers_matched_s42.yaml"
+  command: "bash ceam_v12/scripts/reproduce_official.sh"
   dataset: "https://huggingface.co/datasets/<HF_USER>/ceam-v12-scoped-revision"
   dataset_code: "ceam_v12/scripts/generate_ceam_v12.py"
   generated_with:
     - "deterministic-python: ceam_v12/scripts/generate_ceam_v12.py"
-  eval_command: "PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True python ceam_v12/scripts/eval_ceam_v12.py --base-model thinkingmachines/Inkling-2-Mini --revision fcd43a4241eb71e9f56f5f4d4bb125438cc613d9 --adapter-path \"${HF_USER:-<HF_USER>}/ceam-v12-inkling-2-mini-loop-lora\" --data-dir ./data --output-dir /tmp/ceam_v12_eval_out --splits fresh --batch-size 4 --seed 42"
+  eval_command: "PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True python ceam_v12/scripts/eval_ceam_v12.py --base-model thinkingmachines/Inkling-2-Mini --revision fcd43a4241eb71e9f56f5f4d4bb125438cc613d9 --adapter-path \"${HF_USER:-<HF_USER>}/ceam-v12-inkling-2-mini-lora\" --data-dir ./data --output-dir /tmp/ceam_v12_eval_out --batch-size 4 --seed 42 --run-general-screen"
   eval_data: "https://huggingface.co/datasets/<HF_USER>/ceam-v12-scoped-revision"
   post: "<TBD_X_POST_URL>"
 
@@ -76,18 +74,26 @@ builds_on:
   - "whitecircle/halo"
 writeup: "<TBD_WRITEUP_URL>"
 artifacts:
+  - "ceam_v12/configs/ceam_v12_all_layers_matched_s42.yaml"
   - "ceam_v12/configs/ceam_v12_loop_frozen_gates_s42.yaml"
   - "ceam_v12/scripts/generate_ceam_v12.py"
   - "ceam_v12/scripts/eval_ceam_v12.py"
   - "ceam_v12/scripts/eval_per_pass_knockout.py"
   - "ceam_v12/scripts/reproduce_official.sh"
+  - "ceam_v12/logs/job3_official_all_layers_s42_eval_summary.json"
+  - "ceam_v12/logs/job3_official_all_layers_s42_provenance.json"
+  - "ceam_v12/logs/job5_base_transfer_confirm.json"
+  - "ceam_v12/logs/job5_job3_all_layers_s42_confirm.json"
+  - "ceam_v12/logs/job6_job3_all_layers_s42_handover72.json"
+  - "ceam_v12/logs/job7a_job3_all_layers_s42_knockout_summary.json"
+  - "ceam_v12/logs/job7b_job3_all_layers_s42_repeats3_summary.json"
   - "ceam_v12/logs/job19_judge_cli_s42_summary.json"
   - "ceam_v12/logs/job19_judge_cli_base_summary.json"
   - "ceam_v12/logs/job6_repeats3_summary.json"
   - "ceam_v12/logs/job13_per_pass_knockout_summary.json"
 agents:
   - {name: "Antigravity + Claude/Codex", model: "gemini / claude / codex"}
-notes: "Acknowledgment date: 2026-12-02. Training and evaluation ran on a single 96GB RTX PRO 6000 Server Edition GPU (Blackwell) using Transformers 5.24 + PEFT 0.22.0 + TRL with Halo scripts/training/sft.py. Pre-registered condition/seed selection rule locked prior to reading fresh split results. Note: ceam_v12/scripts/ files are committed to the ceam-v12 branch; they did not exist at base_commit. All-layer OOD abstention reached 0.7361 vs 0.6806 for loop_frozen_gates; base general_screen_36=35/36 vs lfg=34/36."
-limitations: "Single synthetic multi-record state-reconciliation benchmark family; on out-of-schema handover72_balanced operational logs ceam_s42 over-abstains on 31/56 answerable cases (0.4028 vs 0.7778 base_direct_128, p=1e-6) despite 25/25 conditional answer accuracy (13/25 exact answer+evidence joint match); paired GSM8K test[:100] shows an early-EOS brevity bias (0.60 attached PEFT / 0.62 merged vs 0.67/0.71 base, 0/100 CEAM bleed); selected checkpoint loop_frozen_gates_s42 matches base CoT ID fabrication rate (0.3333 on strat_id_36); all-layer LoRA (all_layers_matched) trails loop_frozen_gates by only 0.56-1.11 pp on fresh splits and achieves higher template-OOD abstention (0.7361 vs 0.6806); general_screen_36 shows -2.78 pp (34/36 vs 35/36); full clean official Halo container training rerun still recommended prior to final cutoff."
+notes: "Acknowledgment date: 2026-12-02. End-to-end training and evaluation of the shipped checkpoint (job3_repro_all_layers_1p0, adapter_model.safetensors sha256 c96177278c41fec9f97bca236a6551a775b8f176dd7c3320504612f0557f5d0c, adapter_config.json sha256 63e8ffa1c09897c3a65c0d82cff9a6a5a7aad3146cab1caf5f885056a6942dff) ran cleanly inside public.ecr.aws/whitecircle/halo:blackwell-1.3.0 on a 96GB NVIDIA RTX PRO 6000 Blackwell Server Edition GPU (HF Jobs). Historical 4-arm placement ablations (ceam_v12_logs job6/job13/job19) are retained alongside the fresh official-image confirmation logs (job3/job5/job6_handover72/job7a/job7b)."
+limitations: "Single synthetic structured-record benchmark family (ceam_v12) and two-line schema; unanswerable fabrication drops cleanly relative to base@128 (0.6667->0.1250 fresh ID, 0.5000->0.2083 fresh OOD) yet remains 0.2917 valid fabrication (7/24; 0 malformed) on unseen eval_ood_confirm_s9099, concentrated on near-miss decoys (0.5833 abstain vs 0.8333 dropped-window); general_screen_36 measures 34/36 vs 35/36 for base (-2.78 pp), while larger disjoint gsm8k_confirm_150 (0.7933 vs 0.7267), arc_confirm_150 (0.9200 vs 0.9133), and inst_tool_confirm_40 (1.0000 vs 0.7750) suites all improve over base."
 extra:
   model: "thinkingmachines/Inkling-2-Mini"

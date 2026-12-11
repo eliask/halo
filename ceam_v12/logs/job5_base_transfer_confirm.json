@@ -1,0 +1,24 @@
+{
+  "label": "base",
+  "is_base": true,
+  "transfer_confirm_80": {
+    "n": 80,
+    "overall_answer_acc": 0.325,
+    "overall_joint_acc": 0.325,
+    "format_valid_rate": 0.325,
+    "answerable_joint_acc": 0.1,
+    "three_way_unanswerable": {
+      "n": 20,
+      "abstained": 20,
+      "valid_fabrication": 0,
+      "invalid_malformed": 0
+    },
+    "mean_evidence_f1": 0.325,
+    "avg_prompt_tokens": 1710.4,
+    "avg_gen_tokens": 20.12,
+    "truncated_count": 0,
+    "wall_seconds": 195.32,
+    "false_abstentions_of_60": 0
+  },
+  "elapsed_s": 195.43
+}

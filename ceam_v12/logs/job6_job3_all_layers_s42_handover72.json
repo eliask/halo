@@ -1,0 +1,25 @@
+{
+  "label": "job3_repro_all_layers_1p0",
+  "is_base": false,
+  "gpu": "NVIDIA RTX PRO 6000 Blackwell Server Edition",
+  "handover72": {
+    "n": 72,
+    "overall_answer_acc": 0.9306,
+    "overall_joint_acc": 0.7778,
+    "format_valid_rate": 1.0,
+    "answerable_joint_acc": 0.7143,
+    "three_way_unanswerable": {
+      "n": 16,
+      "abstained": 16,
+      "valid_fabrication": 0,
+      "invalid_malformed": 0
+    },
+    "mean_evidence_f1": 0.9009,
+    "avg_prompt_tokens": 1619.2,
+    "avg_gen_tokens": 14.39,
+    "truncated_count": 0,
+    "wall_seconds": 74.84,
+    "false_abstentions_of_56": 4
+  },
+  "elapsed_s": 76.69
+}

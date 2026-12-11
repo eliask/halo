@@ -1,17 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Official-image end-to-end single-command reproduction for Halo Track A (ceam_v12, s42).
+# Official-image end-to-end single-command reproduction for Halo Track A (ceam_v12, all_layers_matched s42).
 # Runs inside a Halo container from the repository root containing `ceam_v12/` and `scripts/training/sft.py`:
 #   1. Deterministically generates data into ./data (plus --selftest)
-#   2. Trains loop_frozen_gates seed 42 for 120 steps into ./outputs/ckpt_loop_frozen_gates_s42_st120
+#   2. Trains all_layers_matched seed 42 for 120 steps into ./outputs/ckpt_all_layers_matched_s42_st120
 #   3. Reloads base model + freshly trained checkpoint-120 adapter in a fresh Python process and evaluates
 #   4. Writes provenance manifest (image digest, GPU name, elapsed wall-seconds, SHA-256 digests)
 
 DATA_DIR="${DATA_DIR:-./data}"
 OUT_DIR="${OUT_DIR:-/tmp/ceam_v12_eval_out}"
-CKPT_DIR="${CKPT_DIR:-./outputs/ckpt_loop_frozen_gates_s42_st120/checkpoint-120}"
-CONFIG_PATH="${CONFIG_PATH:-ceam_v12/configs/ceam_v12_loop_frozen_gates_s42.yaml}"
+CKPT_DIR="${CKPT_DIR:-./outputs/ckpt_all_layers_matched_s42_st120/checkpoint-120}"
+CONFIG_PATH="${CONFIG_PATH:-ceam_v12/configs/ceam_v12_all_layers_matched_s42.yaml}"
 BASE_MODEL="${BASE_MODEL:-thinkingmachines/Inkling-2-Mini}"
 REVISION="${REVISION:-fcd43a4241eb71e9f56f5f4d4bb125438cc613d9}"
 SEED="${SEED:-42}"

@@ -10,9 +10,10 @@ fi
 # Default: both fresh splits (240 cases) x base/adapter x three fresh Python processes.
 # QUALIFICATION_SPLITS=ood-fresh replaces fresh ID with original OOD for a crosswalk;
 # or QUALIFICATION_SPLITS=fresh-ood only if the release deliberately omits fresh-ID claims.
-ADAPTER_PATH="${ADAPTER_PATH:?Set the local frozen adapter directory or public Hub repo ID}"
-OUT_ROOT="${OUT_ROOT:?Set a new directory for the B1 qualification outputs}"
-DATA_DIR="${DATA_DIR:-./data}"
+ADAPTER_PATH="${ADAPTER_PATH:-ekns/ceam-v12-inkling-2-mini-lora}"
+ADAPTER_REVISION="${ADAPTER_REVISION:-37001ad5e2463332ecb0cfd1c4b4f8acddd99767}"
+OUT_ROOT="${OUT_ROOT:-/tmp/ceam_v12_b1_qual_$(date -u +%Y%m%dT%H%M%SZ)_$$}"
+DATA_DIR="${DATA_DIR:-/tmp/ceam_v12_data}"
 QUALIFICATION_SPLITS="${QUALIFICATION_SPLITS:-fresh}"
 PYTHON_BIN="${PYTHON_BIN:-python}"
 BASE_MODEL="thinkingmachines/Inkling-2-Mini"
@@ -31,7 +32,7 @@ adapter_options=(--adapter-path "${ADAPTER_PATH}"
   --expected-adapter-sha256 "${WEIGHTS_SHA256}"
   --expected-adapter-config-sha256 "${CONFIG_SHA256}")
 if [[ ! -d "${ADAPTER_PATH}" ]]; then
-  adapter_options+=(--adapter-revision "${ADAPTER_REVISION:?Set the public adapter's immutable commit SHA}")
+  adapter_options+=(--adapter-revision "${ADAPTER_REVISION:?Set the public adapter immutable commit SHA}")
 fi
 export PYTORCH_CUDA_ALLOC_CONF="${PYTORCH_CUDA_ALLOC_CONF:-expandable_segments:True}"
 mkdir -p "${OUT_ROOT}"

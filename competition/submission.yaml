@@ -7,7 +7,7 @@ description: "Fine-tunes thinkingmachines/Inkling-2-Mini (LoRA r=23, alpha=46, 1
 base_commit: "e4048dd7cbbfbc71dacf58281fa0f9063675af9f"
 
 run:
-  command: "PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True python ceam_v12/scripts/eval_ceam_v12.py --base-model thinkingmachines/Inkling-2-Mini --revision fcd43a4241eb71e9f56f5f4d4bb125438cc613d9 --adapter-path ekns/ceam-v12-inkling-2-mini-lora --adapter-revision 37001ad5e2463332ecb0cfd1c4b4f8acddd99767 --expected-adapter-sha256 c96177278c41fec9f97bca236a6551a775b8f176dd7c3320504612f0557f5d0c --expected-adapter-config-sha256 63e8ffa1c09897c3a65c0d82cff9a6a5a7aad3146cab1caf5f885056a6942dff --data-dir /tmp/ceam_v12_data --output-dir /tmp/ceam_v12_eval_out --splits fresh --batch-size 1 --seed 42 --nocot-max-new-tokens 24"
+  command: "bash ceam_v12/scripts/eval_entry.sh --model adapter --seed 42 --data-dir /tmp/ceam_v12_data"
   config: "ceam_v12/configs/ceam_v12_all_layers_matched_s42.yaml"
   gpus: 1
   hardware: "RTX 6000 PRO"
@@ -20,7 +20,7 @@ result:
   value: 0.8000
   repeats: 3
   seed: 42
-  conditions: "Unpadded single-sequence evaluation (batch_size=1, greedy decoding, reasoning_effort=none) inside public.ecr.aws/whitecircle/halo:blackwell-1.3.0: three eval seeds (42, 101, 202) returned identical decoded outputs per model on both held-out fresh splits consulted for checkpoint selection (fresh unfamiliar templates 0.2833 -> 0.8000 canonical, 0.3500 -> 0.8000 whitespace-tolerant boundary audit; fresh familiar templates 0.3917 -> 0.8417 canonical, 0.4167 -> 0.8417 whitespace-tolerant; 19 min adapter fresh eval); seed-42 unpadded runs scored 0.2083 -> 0.8083 on original unfamiliar templates (0.2750 -> 0.8083 whitespace-tolerant) and 0.9444 (34/36 == 34/36) on general_screen_36. Padded batched runs (B=4/8/16) and Colab vs Halo comparisons are separated below."
+  conditions: "Unpadded single-sequence evaluation (batch_size=1, greedy decoding, reasoning_effort=none) inside public.ecr.aws/whitecircle/halo:blackwell-1.3.0: three eval seeds (42, 101, 202) returned identical decoded outputs per model on both held-out fresh splits consulted for checkpoint selection (fresh unfamiliar templates 0.2833 -> 0.8000 canonical, 0.3500 -> 0.8000 whitespace-tolerant boundary audit; fresh familiar templates 0.3917 -> 0.8417 canonical, 0.4167 -> 0.8417 whitespace-tolerant; 19 min adapter fresh eval); seed-42 unpadded runs scored 0.2083 -> 0.8083 on original unfamiliar templates (0.2750 -> 0.8083 whitespace-tolerant) and 0.9444 (34/36 == 34/36) on general_screen_36. Padded batched runs (B=4/8/16) and Colab vs Halo comparisons are separated below. For base-model scoring, run bash ceam_v12/scripts/eval_entry.sh --model base --seed 42 --data-dir /tmp/ceam_v12_data (automatically omits adapter/hash flags, sets 128-token cap, and creates a unique /tmp output directory per run; vary --seed across 42, 101, 202); or run both models across all three seeds in one command via bash ceam_v12/scripts/qualify_frozen.sh"
   points:
     - {label: "eval_ood_fresh_s9002 joint_acc unpadded B=1 canonical repeats=3 (base vs public adapter)", baseline: 0.2833, value: 0.8000}
     - {label: "eval_ood_fresh_s9002 joint_acc unpadded B=1 whitespace-tolerant audit (base vs public adapter)", baseline: 0.3500, value: 0.8000}
@@ -67,7 +67,7 @@ finetune:
   dataset: "https://huggingface.co/datasets/ekns/ceam-v12-benchmark"
   dataset_code: "ceam_v12/scripts/generate_ceam_v12.py"
   generated_with: []
-  eval_command: "PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True python ceam_v12/scripts/eval_ceam_v12.py --base-model thinkingmachines/Inkling-2-Mini --revision fcd43a4241eb71e9f56f5f4d4bb125438cc613d9 --adapter-path ekns/ceam-v12-inkling-2-mini-lora --adapter-revision 37001ad5e2463332ecb0cfd1c4b4f8acddd99767 --expected-adapter-sha256 c96177278c41fec9f97bca236a6551a775b8f176dd7c3320504612f0557f5d0c --expected-adapter-config-sha256 63e8ffa1c09897c3a65c0d82cff9a6a5a7aad3146cab1caf5f885056a6942dff --data-dir /tmp/ceam_v12_data --output-dir /tmp/ceam_v12_eval_out --splits fresh --batch-size 1 --seed 42 --nocot-max-new-tokens 24"
+  eval_command: "bash ceam_v12/scripts/eval_entry.sh --model adapter --seed 42 --data-dir /tmp/ceam_v12_data"
   eval_data: "https://huggingface.co/datasets/ekns/ceam-v12-benchmark"
   post: "https://x.com/EliasKunnas/status/2132254182618866099"
 
@@ -87,6 +87,7 @@ artifacts:
   - "ceam_v12/configs/ceam_v12_loop_frozen_gates_s42.yaml"
   - "ceam_v12/scripts/generate_ceam_v12.py"
   - "ceam_v12/scripts/eval_ceam_v12.py"
+  - "ceam_v12/scripts/eval_entry.sh"
   - "ceam_v12/scripts/ceam_audit_and_regrade.py"
   - "ceam_v12/scripts/qualify_frozen.sh"
   - "ceam_v12/scripts/eval_per_pass_knockout.py"

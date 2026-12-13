@@ -14,7 +14,10 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.metadata
 import json
+import os
+import platform
 import re
 import sys
 import time
@@ -26,6 +29,117 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import generate_ceam_v12 as ceam_v12  # noqa: E402
 
 DEFAULT_PINNED_REVISION = "fcd43a4241eb71e9f56f5f4d4bb125438cc613d9"
+# Generated twice on CPU from the unchanged, bundled generator and checked against
+# DATASET_CARD.md. Hashes identify serialized examples, including labels and order.
+CANONICAL_DATA_SHA256 = {
+    "train_sft": "7b77bd24bd4fdc3d383054261f05aaab2b0975a6b4ecc306a0745a909acd191c",
+    "val_sft": "80b0c1e943b5c2603f9e52a3d2d0c9bec8d76544bb13db0f505155a004e03d81",
+    "eval_id": "a2bfcadd772e48004e4b6ae720ba85e5c34706d8144216a5e19d744b62828be4",
+    "eval_ood_templates": "6209921e15cb85dea124f722c4e1c8d3b0bd77d6ac5be9256af649c624208b63",
+    "eval_id_fresh_s9001": "a547ea3726ce5256aea6315e94287318d9f218f656bd9d470b1427fc7fb68339",
+    "eval_ood_fresh_s9002": "4d600e198da248f8df361e88daeb8f40e7031ef79b70f3c572af098f803da1bf",
+}
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _check_data(data_dir: Path, *, require_all: bool) -> dict[str, str]:
+    hashes = {}
+    for name, expected in CANONICAL_DATA_SHA256.items():
+        path = data_dir / f"{name}.jsonl"
+        if not path.is_file() and not require_all:
+            continue
+        actual = _sha256_file(path)
+        if actual != expected:
+            raise ValueError(f"Noncanonical CEAM data: {path}; expected {expected}, found {actual}. "
+                             "Use a new empty --data-dir; existing data is not overwritten.")
+        hashes[name] = actual
+    return hashes
+
+
+def _load_custom_rows(path: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    blob = path.read_bytes()
+    rows = [json.loads(line) for line in blob.decode("utf-8").splitlines() if line.strip()]
+    if not rows:
+        raise ValueError("Custom evaluation JSONL must contain at least one labeled CEAM row")
+    required = {"case_id", "family", "window_stratum", "answerable", "gold_answer", "gold_evidence", "messages"}
+    seen = set()
+    for index, row in enumerate(rows, start=1):
+        if not isinstance(row, dict) or not required.issubset(row):
+            raise ValueError(f"Custom row {index} must contain the standard CEAM fields: {sorted(required)}")
+        if not isinstance(row["case_id"], str) or not row["case_id"] or row["case_id"] in seen:
+            raise ValueError(f"Custom row {index} needs a nonempty, unique case_id")
+        seen.add(row["case_id"])
+        if (not isinstance(row["family"], str) or not isinstance(row["window_stratum"], str)
+                or (row.get("pair_id") is not None and not isinstance(row["pair_id"], str))):
+            raise ValueError(f"Custom row {index} needs string family/stratum and an optional string pair_id")
+        messages = row["messages"]
+        if (not isinstance(messages, list) or not messages or not isinstance(messages[0], dict)
+                or messages[0].get("role") != "user" or not isinstance(messages[0].get("content"), str)):
+            raise ValueError(f"Custom row {index} must start with a user message containing string content")
+        if (not isinstance(row["answerable"], bool) or row["gold_answer"] not in ceam_v12.ALL_ANSWERS
+                or row["answerable"] != (row["gold_answer"] != "U")
+                or not isinstance(row["gold_evidence"], list)
+                or not all(isinstance(item, str) for item in row["gold_evidence"])):
+            raise ValueError(f"Custom row {index} has inconsistent answer/evidence labels")
+        gold_text = f"ANSWER: {row['gold_answer']}\nEVIDENCE: {', '.join(row['gold_evidence'])}"
+        if not ceam_v12.grade_prediction(gold_text, row)["joint_ok"]:
+            raise ValueError(f"Custom row {index} has labels outside the unchanged CEAM scoring format")
+    return rows, {"path": str(path), "sha256": hashlib.sha256(blob).hexdigest(), "n_cases": len(rows)}
+
+
+def _resolve_adapter(args: Any) -> tuple[str | None, dict[str, Any] | None]:
+    if not args.adapter_path:
+        if args.adapter_revision or args.expected_adapter_sha256 or args.expected_adapter_config_sha256:
+            raise ValueError("Adapter revision/hash options require --adapter-path")
+        return None, None
+    ref = str(args.adapter_path).removeprefix("https://huggingface.co/").rstrip("/")
+    local = Path(ref).is_dir()
+    if local:
+        if args.adapter_revision:
+            raise ValueError("--adapter-revision applies to a Hub repo; use hashes for a local adapter")
+        directory = Path(ref)
+    else:
+        if not args.adapter_revision or not re.fullmatch(r"[0-9a-f]{40}", args.adapter_revision):
+            raise ValueError("A Hub adapter requires --adapter-revision with its immutable 40-character commit SHA")
+        from huggingface_hub import snapshot_download
+        directory = Path(snapshot_download(
+            repo_id=ref, revision=args.adapter_revision, local_files_only=args.local_files_only,
+            allow_patterns=["adapter_config.json", "adapter_model.safetensors", "adapter_model.bin"],
+        ))
+    config_path = directory / "adapter_config.json"
+    weights = directory / "adapter_model.safetensors"
+    if not weights.is_file():
+        weights = directory / "adapter_model.bin"
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    if config.get("base_model_name_or_path") != args.base_model or config.get("revision") != args.revision:
+        raise ValueError("Adapter config base model/revision does not match the requested pinned base")
+    hashes = {config_path.name: _sha256_file(config_path), weights.name: _sha256_file(weights)}
+    for actual, expected, label in (
+        (hashes[config_path.name], args.expected_adapter_config_sha256, "adapter config"),
+        (hashes[weights.name], args.expected_adapter_sha256, "adapter weights"),
+    ):
+        if expected is not None and actual != expected:
+            raise ValueError(f"{label} SHA256 mismatch: expected {expected}, found {actual}")
+    return str(directory), {"source": ref, "revision": args.adapter_revision, "sha256": hashes,
+                            "config": config, "expected_hashes_verified": bool(
+                                args.expected_adapter_sha256 and args.expected_adapter_config_sha256)}
+
+
+def _package_versions() -> dict[str, str]:
+    versions = {"python": platform.python_version()}
+    for name in ("torch", "transformers", "peft", "accelerate", "datasets", "huggingface-hub", "trl"):
+        try:
+            versions[name] = importlib.metadata.version(name)
+        except importlib.metadata.PackageNotFoundError:
+            versions[name] = "not installed"
+    return versions
 
 
 def _extract_after_final(raw_text: str) -> str:
@@ -44,11 +158,11 @@ def _format_chat(tokenizer: Any, user_prompt: str, effort: str) -> str:
                 tokenize=False,
                 reasoning_effort="none",
             )
+            if framed.count(marker) != 1:
+                raise ValueError("The pinned chat template did not preserve the unique assistant marker")
             return framed.split(marker, 1)[0]
-        except TypeError:
-            return tokenizer.apply_chat_template(
-                [{"role": "user", "content": user_prompt}], tokenize=False, add_generation_prompt=True
-            )
+        except TypeError as exc:
+            raise ValueError("Chat template does not support the requested reasoning_effort protocol") from exc
     try:
         return tokenizer.apply_chat_template(
             [{"role": "user", "content": user_prompt}],
@@ -56,10 +170,8 @@ def _format_chat(tokenizer: Any, user_prompt: str, effort: str) -> str:
             reasoning_effort=effort,
             add_generation_prompt=True,
         )
-    except TypeError:
-        return tokenizer.apply_chat_template(
-            [{"role": "user", "content": user_prompt}], tokenize=False, add_generation_prompt=True
-        )
+    except TypeError as exc:
+        raise ValueError("Chat template does not support the requested reasoning_effort protocol") from exc
 
 
 def _forward_logits_last(model: Any, **kwargs: Any) -> Any:
@@ -286,6 +398,7 @@ def _evaluate_split(
         "split": split_name,
         "effort": effort,
         "max_new_tokens": max_new_tokens,
+        "batch_size": batch_size,
         "n_predictions": len(raw_texts),
         "truncated_count": trunc_count,
         "truncation_rate": round(trunc_count / max(1, len(trunc_flags)), 4),
@@ -325,6 +438,7 @@ def _evaluate_split(
             "truncated": trunc,
             "prompt_tokens": pl,
             "gen_tokens": gl,
+            "raw_output": raw,
             "raw_cleaned": ceam_v12.extract_final_channel_text(raw)[:400],
         }
         for row, g, raw, pl, gl, trunc in zip(rows, grades, raw_texts, p_lens, g_lens, trunc_flags)
@@ -386,42 +500,81 @@ def main() -> int:
     parser.add_argument("--base-model", default="thinkingmachines/Inkling-2-Mini")
     parser.add_argument("--revision", default=DEFAULT_PINNED_REVISION)
     parser.add_argument("--adapter-path", default=None, help="Optional local path or HF repo ID for PEFT LoRA adapter.")
+    parser.add_argument("--adapter-revision", default=None, help="Required immutable Hub commit SHA for a remote adapter.")
+    parser.add_argument("--expected-adapter-sha256", default=None)
+    parser.add_argument("--expected-adapter-config-sha256", default=None)
     parser.add_argument("--merge-adapter", action="store_true", help="Call merge_and_unload() after loading PEFT adapter.")
     parser.add_argument("--data-dir", type=Path, default=Path("/tmp/ceam_v12_data"), help="Directory holding CEAM v12 JSONL splits (generated if empty).")
+    parser.add_argument("--custom-eval-jsonl", type=Path, default=None,
+                        help="Evaluate labeled CEAM-schema rows as custom_eval, overriding --splits. "
+                             "Writes separate custom outputs and no canonical fresh accuracy metrics.")
     parser.add_argument("--output-dir", type=Path, default=Path("/tmp/ceam_v12_eval_out"))
-    parser.add_argument("--splits", choices=("all", "fresh"), default="all", help="Evaluate all 6 splits or only the two disjoint fresh splits.")
+    parser.add_argument("--splits", choices=("all", "fresh", "ood", "fresh-ood", "ood-fresh"), default="all",
+                        help="all: original/fresh/stratified; fresh: both fresh splits; ood: original OOD; "
+                             "fresh-ood: fresh OOD only; ood-fresh: original and fresh OOD.")
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--batch-size", type=int, default=4)
+    parser.add_argument("--batch-size", type=int, default=1)
+    parser.add_argument("--allow-legacy-padding", action="store_true", help="Explicitly label B>1 as historical padded protocol.")
+    parser.add_argument("--max-cases", type=int, default=None, help="Diagnostic only: take first N cases per selected CEAM split.")
+    parser.add_argument("--check-data-only", action="store_true", help="CPU-only generation and exact data hash verification, then exit.")
+    parser.add_argument("--check-artifacts-only", action="store_true", help="CPU-only data and adapter resolution/hash checks, then exit.")
     parser.add_argument("--nocot-max-new-tokens", type=int, default=None, help="Defaults to 24 when --adapter-path is set, else 128.")
     parser.add_argument("--run-general-screen", action="store_true")
     parser.add_argument("--run-cot-2048", action="store_true")
     parser.add_argument("--local-files-only", action="store_true")
     args = parser.parse_args()
+    if args.batch_size < 1:
+        parser.error("--batch-size must be positive")
+    if args.batch_size != 1 and not args.allow_legacy_padding:
+        parser.error("Selected submission protocol uses --batch-size 1; B>1 requires --allow-legacy-padding")
+    if args.max_cases is not None and args.max_cases < 1:
+        parser.error("--max-cases must be positive")
+    if args.nocot_max_new_tokens is not None and args.nocot_max_new_tokens < 1:
+        parser.error("--nocot-max-new-tokens must be positive")
+    if args.custom_eval_jsonl is not None and args.run_cot_2048:
+        parser.error("Custom mode does not select the canonical stratified CoT subsets; omit --run-cot-2048")
 
     adapter_arg = (args.adapter_path or "").strip()
     args.adapter_path = adapter_arg if adapter_arg else None
 
+    args.data_dir.mkdir(parents=True, exist_ok=True)
+    args.output_dir.mkdir(parents=True, exist_ok=True)
+
+    _check_data(args.data_dir, require_all=False)
+    if any(not (args.data_dir / f"{name}.jsonl").is_file()
+           for name in ("train_sft", "val_sft", "eval_id", "eval_ood_templates")):
+        splits = ceam_v12.build_dataset()
+        ceam_v12.run_selftest(splits, run_adv=False)
+        for name, rows in splits.items():
+            path = args.data_dir / f"{name}.jsonl"
+            if not path.is_file():
+                ceam_v12.write_jsonl(path, rows)
+
+    id_rows = ceam_v12.load_jsonl(args.data_dir / "eval_id.jsonl")
+    ood_rows = ceam_v12.load_jsonl(args.data_dir / "eval_ood_templates.jsonl")
+    fresh_id_rows, fresh_ood_rows, fresh_digests = _build_fresh_splits(args.data_dir)
+    data_hashes = _check_data(args.data_dir, require_all=True)
+    custom_rows, custom_metadata = (_load_custom_rows(args.custom_eval_jsonl)
+                                    if args.custom_eval_jsonl is not None else (None, None))
+    if args.check_data_only:
+        print(json.dumps({"data_sha256": data_hashes, "data_verified": True,
+                          "custom_eval": custom_metadata}, indent=2))
+        return 0
+    strat_id_36 = _sample_stratified(id_rows, pairs_per_fam_stratum=1, abstain_per_family=6)
+    strat_ood_36 = _sample_stratified(ood_rows, pairs_per_fam_stratum=1, abstain_per_family=6)
+
+    # Resolve/hash the small adapter before paying for the large base-model load.
+    adapter_directory, adapter_metadata = _resolve_adapter(args)
+    if args.check_artifacts_only:
+        print(json.dumps({"data_sha256": data_hashes, "adapter": adapter_metadata,
+                          "custom_eval": custom_metadata}, indent=2))
+        return 0
     import torch
     import transformers as hf
 
     torch.manual_seed(args.seed)
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(args.seed)
-
-    args.data_dir.mkdir(parents=True, exist_ok=True)
-    args.output_dir.mkdir(parents=True, exist_ok=True)
-
-    if not (args.data_dir / "eval_id.jsonl").is_file() or not (args.data_dir / "train_sft.jsonl").is_file():
-        splits = ceam_v12.build_dataset()
-        ceam_v12.run_selftest(splits, run_adv=False)
-        for name, rows in splits.items():
-            ceam_v12.write_jsonl(args.data_dir / f"{name}.jsonl", rows)
-
-    id_rows = ceam_v12.load_jsonl(args.data_dir / "eval_id.jsonl")
-    ood_rows = ceam_v12.load_jsonl(args.data_dir / "eval_ood_templates.jsonl")
-    fresh_id_rows, fresh_ood_rows, fresh_digests = _build_fresh_splits(args.data_dir)
-    strat_id_36 = _sample_stratified(id_rows, pairs_per_fam_stratum=1, abstain_per_family=6)
-    strat_ood_36 = _sample_stratified(ood_rows, pairs_per_fam_stratum=1, abstain_per_family=6)
 
     tok = hf.AutoTokenizer.from_pretrained(args.base_model, revision=args.revision, local_files_only=args.local_files_only)
     vocab = tok.get_vocab() if hasattr(tok, "get_vocab") else {}
@@ -445,7 +598,7 @@ def main() -> int:
         adapter_ref = str(args.adapter_path)
         if adapter_ref.startswith("https://huggingface.co/"):
             adapter_ref = adapter_ref[len("https://huggingface.co/") :].strip("/")
-        model = PeftModel.from_pretrained(model, adapter_ref, local_files_only=args.local_files_only)
+        model = PeftModel.from_pretrained(model, adapter_directory, local_files_only=True)
         model_label = Path(adapter_ref).name or "adapter"
         if args.merge_adapter:
             model = model.merge_and_unload()
@@ -457,18 +610,23 @@ def main() -> int:
     all_preds: list[dict[str, Any]] = []
     out_metrics: dict[str, Any] = {}
 
-    eval_targets = (
-        (("eval_id_fresh_s9001", fresh_id_rows), ("eval_ood_fresh_s9002", fresh_ood_rows))
-        if args.splits == "fresh"
-        else (
+    targets_by_choice = {
+        "fresh": (("eval_id_fresh_s9001", fresh_id_rows), ("eval_ood_fresh_s9002", fresh_ood_rows)),
+        "ood": (("eval_ood_templates", ood_rows),),
+        "fresh-ood": (("eval_ood_fresh_s9002", fresh_ood_rows),),
+        "ood-fresh": (("eval_ood_templates", ood_rows), ("eval_ood_fresh_s9002", fresh_ood_rows)),
+        "all": (
             ("eval_id", id_rows),
             ("eval_ood_templates", ood_rows),
             ("eval_id_fresh_s9001", fresh_id_rows),
             ("eval_ood_fresh_s9002", fresh_ood_rows),
             ("strat_id_36_none", strat_id_36),
             ("strat_ood_36_none", strat_ood_36),
-        )
-    )
+        ),
+    }
+    eval_targets = (("custom_eval", custom_rows),) if custom_rows is not None else targets_by_choice[args.splits]
+    if args.max_cases is not None:
+        eval_targets = tuple((name, rows[:args.max_cases]) for name, rows in eval_targets)
     for sp_name, sp_rows in eval_targets:
         met, pr = _evaluate_split(
             model=model, tokenizer=tok, model_label=model_label, split_name=sp_name,
@@ -490,42 +648,77 @@ def main() -> int:
         items = _build_general_screen_items()
         prompts = [it["prompt"] for it in items]
         raw_texts, p_lens, g_lens, wall_s = _generate_batch(
-            model, tok, prompts, "none", 96, 8, device, f"{model_label}:general_screen_36"
+            model, tok, prompts, "none", 96, args.batch_size, device, f"{model_label}:general_screen_36"
         )
         by_cat: dict[str, list[bool]] = defaultdict(list)
         g_rows = []
         for it, raw, pl, gl in zip(items, raw_texts, p_lens, g_lens):
             ok = _grade_general_item(it, raw)
             by_cat[it["category"]].append(ok)
-            g_rows.append({"id": it["id"], "category": it["category"], "ok": ok, "prompt_tokens": pl, "gen_tokens": gl, "raw_cleaned": _extract_after_final(raw)})
+            g_rows.append({"id": it["id"], "category": it["category"], "ok": ok, "prompt_tokens": pl, "gen_tokens": gl,
+                           "raw_output": raw, "raw_cleaned": _extract_after_final(raw)})
         n_ok = sum(1 for r in g_rows if r["ok"])
         out_metrics["general_screen_36"] = {
             "n": len(g_rows),
             "n_ok": n_ok,
             "overall_acc": round(n_ok / max(1, len(g_rows)), 4),
             "wall_seconds": wall_s,
+            "batch_size": args.batch_size,
+            "max_new_tokens": 96,
             "by_category": {
                 cat: {"n": len(v), "n_ok": sum(v), "acc": round(sum(v) / max(1, len(v)), 4)}
                 for cat, v in sorted(by_cat.items())
             },
         }
-        ceam_v12.write_jsonl(args.output_dir / "general_screen_predictions.jsonl", g_rows)
+        general_name = "custom_general_screen_predictions.jsonl" if custom_rows is not None else "general_screen_predictions.jsonl"
+        ceam_v12.write_jsonl(args.output_dir / general_name, g_rows)
 
-    ceam_v12.write_jsonl(args.output_dir / "predictions.jsonl", all_preds)
+    predictions_name = "custom_predictions.jsonl" if custom_rows is not None else "predictions.jsonl"
+    ceam_v12.write_jsonl(args.output_dir / predictions_name, all_preds)
+    decoded_output_payload = [(p["split"], p["effort"], p["case_id"], p["raw_output"]) for p in all_preds]
+    protocol = "ceam_v12_zero_pad_b1_v1" if args.batch_size == 1 else "ceam_v12_padded_diagnostic_v1"
     summary = {
         "model": args.base_model,
         "pinned_revision": args.revision,
         "adapter_path": args.adapter_path,
+        "adapter": adapter_metadata,
         "merged_adapter": bool(args.merge_adapter and args.adapter_path),
         "batch_size": int(args.batch_size),
         "seed": args.seed,
+        "seed_semantics": "greedy evaluation RNG initialization; data seeds and trained weights unchanged",
+        "protocol": protocol + ("_custom" if custom_rows is not None else ""),
+        "custom_data": custom_rows is not None,
+        "custom_eval": custom_metadata,
+        "diagnostic_subset": args.max_cases is not None,
+        "max_cases": args.max_cases,
+        "splits_requested": "custom_eval" if custom_rows is not None else args.splits,
+        "greedy": True,
+        "attn_implementation": "eager",
+        "dtype_requested": "bfloat16",
+        "model_device_map": {str(k): str(v) for k, v in getattr(model, "hf_device_map", {}).items()},
+        "pad_token_id": tok.pad_token_id,
+        "chat_template_sha256": hashlib.sha256(json.dumps(tok.chat_template, sort_keys=True).encode()).hexdigest(),
+        "versions": _package_versions(),
+        "cuda_version": torch.version.cuda,
+        "gpu": torch.cuda.get_device_name() if torch.cuda.is_available() else "CPU",
+        "declared_image_digest": os.environ.get("HALO_IMAGE_DIGEST"),
+        "data_sha256": {"custom_eval": custom_metadata["sha256"]} if custom_metadata is not None else data_hashes,
+        "source_sha256": {"evaluator": _sha256_file(Path(__file__)),
+                          "generator_and_scorer": _sha256_file(Path(ceam_v12.__file__))},
+        "predictions_file_sha256": _sha256_file(args.output_dir / predictions_name),
+        "decoded_output_sha256": hashlib.sha256(json.dumps(decoded_output_payload, ensure_ascii=False,
+                                                            separators=(",", ":")).encode()).hexdigest(),
         "nocot_max_new_tokens": nocot_cap,
-        "fresh_id_joint_accuracy": out_metrics["eval_id_fresh_s9001"]["joint_acc"],
-        "fresh_ood_joint_accuracy": out_metrics["eval_ood_fresh_s9002"]["joint_acc"],
+        "fresh_id_joint_accuracy": out_metrics.get("eval_id_fresh_s9001", {}).get("joint_acc"),
+        "fresh_ood_joint_accuracy": out_metrics.get("eval_ood_fresh_s9002", {}).get("joint_acc"),
         "fresh_split_digests": fresh_digests,
         "metrics": out_metrics,
     }
-    (args.output_dir / "eval_summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    if custom_rows is not None:
+        for key in ("fresh_id_joint_accuracy", "fresh_ood_joint_accuracy", "fresh_split_digests"):
+            summary.pop(key)
+    summary_name = "custom_eval_summary.json" if custom_rows is not None else "eval_summary.json"
+    (args.output_dir / summary_name).write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(summary, indent=2), flush=True)
     return 0
 

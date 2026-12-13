@@ -1,0 +1,48 @@
+{
+  "base": {
+    "evaluation_seeds": [
+      42,
+      101,
+      202
+    ],
+    "repeat_outputs_identical": true,
+    "decoded_output_sha256": [
+      "02561aa1ba978b3d917963f04f3f274444be91e162f8a2e14ffa4a41f5e211ce",
+      "02561aa1ba978b3d917963f04f3f274444be91e162f8a2e14ffa4a41f5e211ce",
+      "02561aa1ba978b3d917963f04f3f274444be91e162f8a2e14ffa4a41f5e211ce"
+    ],
+    "fresh_id_joint_accuracy": [
+      0.3917,
+      0.3917,
+      0.3917
+    ],
+    "fresh_ood_joint_accuracy": [
+      0.2833,
+      0.2833,
+      0.2833
+    ]
+  },
+  "adapter": {
+    "evaluation_seeds": [
+      42,
+      101,
+      202
+    ],
+    "repeat_outputs_identical": true,
+    "decoded_output_sha256": [
+      "237bd81bc8e88243f505afec5d254faf03916834c52c2e17e590f111d590533a",
+      "237bd81bc8e88243f505afec5d254faf03916834c52c2e17e590f111d590533a",
+      "237bd81bc8e88243f505afec5d254faf03916834c52c2e17e590f111d590533a"
+    ],
+    "fresh_id_joint_accuracy": [
+      0.8417,
+      0.8417,
+      0.8417
+    ],
+    "fresh_ood_joint_accuracy": [
+      0.8,
+      0.8,
+      0.8
+    ]
+  }
+}

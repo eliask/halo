@@ -1,0 +1,119 @@
+{
+  "analysis": "Read-only rescoring of previously published predictions; no model rerun",
+  "dataset_revision": "627f070c4c6f1e9b0824a170958c46492401615b",
+  "canonical_results_reproduced": true,
+  "relaxation": "Only permit tab/newline/carriage-return whitespace after evidence before the end marker",
+  "canonical_regex": "^[ \\t\\r\\n]*(?:(?:<\\|message_model\\|>[ \\t\\r\\n]*)?(?:<\\|channel\\|>thought(?=[ \\t\\r\\n])|<\\|content_thought\\|>|<\\|content_thinking\\|>)(?:(?!<\\|)[\\s\\S])*<\\|end_message\\|>[ \\t\\r\\n]*)?(?:<\\|message_model\\|>[ \\t\\r\\n]*)?(?:<\\|content_text\\|>[ \\t\\r\\n]*)?(ANSWER:[ ]*([ABCDU])[ ]*\\nEVIDENCE:[ ]*(NONE|REC-\\d{4}(?:,[ ]*REC-\\d{4})*))[ ]*(?:<\\|end_message\\|>[ \\t\\r\\n]*)?(?:<\\|content_model_end_sampling\\|>|<\\|endoftext\\|>|<\\|im_end\\|>)?[ \\t\\r\\n]*$",
+  "whitespace_only_regex": "^[ \\t\\r\\n]*(?:(?:<\\|message_model\\|>[ \\t\\r\\n]*)?(?:<\\|channel\\|>thought(?=[ \\t\\r\\n])|<\\|content_thought\\|>|<\\|content_thinking\\|>)(?:(?!<\\|)[\\s\\S])*<\\|end_message\\|>[ \\t\\r\\n]*)?(?:<\\|message_model\\|>[ \\t\\r\\n]*)?(?:<\\|content_text\\|>[ \\t\\r\\n]*)?(ANSWER:[ ]*([ABCDU])[ ]*\\nEVIDENCE:[ ]*(NONE|REC-\\d{4}(?:,[ ]*REC-\\d{4})*))[ \\t\\r\\n]*(?:<\\|end_message\\|>[ \\t\\r\\n]*)?(?:<\\|content_model_end_sampling\\|>|<\\|endoftext\\|>|<\\|im_end\\|>)?[ \\t\\r\\n]*$",
+  "source_sha256": {
+    "generate_ceam_v12.py": "9cbb3b1230ce4f88a055c43b0989d07ab51f6cabc611fecf5ccd0934b1011d00",
+    "eval_receipts/b1_qual/base_s42/predictions.jsonl": "17ec5230a17935dec5d673fda218e7b068c5b9ceaeed50a1cd15bb7045bfc2f0",
+    "eval_receipts/b1_qual/adapter_s42/predictions.jsonl": "e62092a2a63466f2211aac612141f66e92865cbf1609a7294d0546940e2445c8",
+    "eval_receipts/b1_qual/base_ood_gen_s42/predictions.jsonl": "2062119643676032180f242b90ae72050b61e46f1d930d5bdca2e2156f9af7b0",
+    "eval_receipts/b1_qual/adapter_ood_gen_s42/predictions.jsonl": "4c3e186697339f870cc4b6edb69f806189a3035de7a053b49e6763485965bcc5"
+  },
+  "results": [
+    {
+      "run": "base_s42",
+      "split": "eval_id_fresh_s9001",
+      "n": 120,
+      "canonical_joint_n": 47,
+      "whitespace_only_joint_n": 50,
+      "canonical_format_valid_n": 103,
+      "whitespace_only_format_valid_n": 115,
+      "recovered_exact_case_ids": [
+        "fid_p0043_w0",
+        "fid_p0041_w0",
+        "fid_p0028_w1"
+      ],
+      "full_split_cap_reached_n": 3,
+      "unanswerable_cap_reached_n": 2
+    },
+    {
+      "run": "base_s42",
+      "split": "eval_ood_fresh_s9002",
+      "n": 120,
+      "canonical_joint_n": 34,
+      "whitespace_only_joint_n": 42,
+      "canonical_format_valid_n": 74,
+      "whitespace_only_format_valid_n": 101,
+      "recovered_exact_case_ids": [
+        "fod_p0018_w0",
+        "fod_p0020_w0",
+        "fod_p0033_w1",
+        "fod_p0041_w1",
+        "fod_p0031_w0",
+        "fod_p0015_w1",
+        "fod_p0034_w0",
+        "fod_p0008_w1"
+      ],
+      "full_split_cap_reached_n": 12,
+      "unanswerable_cap_reached_n": 2
+    },
+    {
+      "run": "adapter_s42",
+      "split": "eval_id_fresh_s9001",
+      "n": 120,
+      "canonical_joint_n": 101,
+      "whitespace_only_joint_n": 101,
+      "canonical_format_valid_n": 120,
+      "whitespace_only_format_valid_n": 120,
+      "recovered_exact_case_ids": [],
+      "full_split_cap_reached_n": 0,
+      "unanswerable_cap_reached_n": 0
+    },
+    {
+      "run": "adapter_s42",
+      "split": "eval_ood_fresh_s9002",
+      "n": 120,
+      "canonical_joint_n": 96,
+      "whitespace_only_joint_n": 96,
+      "canonical_format_valid_n": 120,
+      "whitespace_only_format_valid_n": 120,
+      "recovered_exact_case_ids": [],
+      "full_split_cap_reached_n": 0,
+      "unanswerable_cap_reached_n": 0
+    },
+    {
+      "run": "base_ood_gen_s42",
+      "split": "eval_ood_templates",
+      "n": 120,
+      "canonical_joint_n": 25,
+      "whitespace_only_joint_n": 33,
+      "canonical_format_valid_n": 73,
+      "whitespace_only_format_valid_n": 100,
+      "recovered_exact_case_ids": [
+        "od_p0009_w1",
+        "od_p0031_w0",
+        "od_p0000_w1",
+        "od_p0031_w1",
+        "od_p0004_w1",
+        "od_p0003_w0",
+        "od_p0018_w0",
+        "od_p0014_w1"
+      ],
+      "full_split_cap_reached_n": 12,
+      "unanswerable_cap_reached_n": 3
+    },
+    {
+      "run": "adapter_ood_gen_s42",
+      "split": "eval_ood_templates",
+      "n": 120,
+      "canonical_joint_n": 97,
+      "whitespace_only_joint_n": 97,
+      "canonical_format_valid_n": 120,
+      "whitespace_only_format_valid_n": 120,
+      "recovered_exact_case_ids": [],
+      "full_split_cap_reached_n": 0,
+      "unanswerable_cap_reached_n": 0
+    }
+  ],
+  "fresh_unfamiliar_canonical_transitions": {
+    "malformed_to_exact": 33,
+    "valid_wrong_to_exact": 32,
+    "malformed_to_valid_wrong": 13,
+    "valid_wrong_to_valid_wrong": 8,
+    "exact_to_exact": 31,
+    "exact_to_valid_wrong": 3
+  }
+}

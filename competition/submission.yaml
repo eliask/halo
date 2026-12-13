@@ -69,7 +69,7 @@ finetune:
   generated_with: []
   eval_command: "PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True python ceam_v12/scripts/eval_ceam_v12.py --base-model thinkingmachines/Inkling-2-Mini --revision fcd43a4241eb71e9f56f5f4d4bb125438cc613d9 --adapter-path ekns/ceam-v12-inkling-2-mini-lora --adapter-revision 37001ad5e2463332ecb0cfd1c4b4f8acddd99767 --expected-adapter-sha256 c96177278c41fec9f97bca236a6551a775b8f176dd7c3320504612f0557f5d0c --expected-adapter-config-sha256 63e8ffa1c09897c3a65c0d82cff9a6a5a7aad3146cab1caf5f885056a6942dff --data-dir /tmp/ceam_v12_data --output-dir /tmp/ceam_v12_eval_out --splits fresh --batch-size 1 --seed 42 --nocot-max-new-tokens 24"
   eval_data: "https://huggingface.co/datasets/ekns/ceam-v12-benchmark"
-  post: "<TBD_X_POST_URL>"
+  post: "https://x.com/EliasKunnas/status/2132254182618866099"
 
 partner:
   used: ""

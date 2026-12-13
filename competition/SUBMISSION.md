@@ -6,7 +6,7 @@
 
 ## Why this matters and what changed
 
-Base `thinkingmachines/Inkling-2-Mini` struggles to resolve conflicting, superseded, bitemporal, and 2-hop aliased operational records directly (`0.2833` canonical strict accuracy with `reasoning_effort=none`; `0.5278–0.6111` even with `920.0/1,124.9` tokens of CoT on `B=4` samples). We fine-tuned all self-attention projections (`Q/K/V/relative_position_bias/O` linear modules across layers `0-23`, `11,092,992` params across `240` BF16 tensors, `120` Halo SFT steps at `lr=2e-4`, `grad_accum=8`) with no external memory so Inkling returns a supported answer + governing record IDs (or `ANSWER: U` / `EVIDENCE: NONE`) in ~15 tokens. Because left padding shifted `B=4/8/16` scores, primary evaluation runs unpadded single-sequence `batch_size=1`.
+Base `thinkingmachines/Inkling-2-Mini` struggles to resolve conflicting, superseded, bitemporal, and 2-hop aliased operational records directly (`0.2833` canonical strict accuracy with `reasoning_effort=none`; `0.5278–0.6111` even with `920.0/1,124.9` tokens of CoT on `B=4` samples). We fine-tuned all self-attention projections (`Q/K/V/relative_position_bias/O` linear modules across layers `0-23`, `11,092,992` params across `240` BF16 tensors, `120` Halo SFT steps at `lr=2e-4`, `grad_accum=8`) for direct answering (`reasoning_effort=none`) so Inkling returns a supported answer + governing record IDs (or `ANSWER: U` / `EVIDENCE: NONE`) in ~15 tokens. Because left padding shifted `B=4/8/16` scores, primary evaluation runs unpadded single-sequence `batch_size=1`.
 
 ## Primary results (`batch_size=1`, greedy, base vs adapter)
 
@@ -15,7 +15,7 @@ Base `thinkingmachines/Inkling-2-Mini` struggles to resolve conflicting, superse
 - **Original unfamiliar templates** (`eval_ood_templates`, `seed 42`): **`0.2083 -> 0.8083`** canonical (`0.2750 -> 0.8083` whitespace-tolerant; `9/24` = `0.3750` unsupported).
 - **36-item general screen (`batch_size=1`, `seed 42`):** **`0.9444 == 0.9444`** (`34/36` vs `34/36`; `+1` arithmetic, `-1` instruction).
 
-Separated padded batched comparisons (`B=4/8/16`) on the [Writeup Space](https://huggingface.co/spaces/ekns/ceam-v12-demo): beats base CoT on 36-case samples (`0.8611` vs `0.6111` familiar, `0.8333` vs `0.5278` unfamiliar in ~15 vs `920.0`/`1,124.9` tok), Pass-2 LoRA knockout (`0.8417 -> 0.6417`), unseen-schema transfer (`0.3250 -> 0.7875`, `0.7361 -> 0.7778`), GSM8K (`0.7267 -> 0.7933`), ARC-Challenge (`0.9133 -> 0.9200`), and JSON formatting (`0.7750 -> 1.0000`).
+Additional batched evaluations (`B=4/8/16`) on the [Writeup Space](https://huggingface.co/spaces/ekns/ceam-v12-demo): beats base CoT on 36-case samples (`0.8611` vs `0.6111` familiar, `0.8333` vs `0.5278` unfamiliar in ~15 vs `920.0`/`1,124.9` tok), Pass-2 LoRA knockout (`0.8417 -> 0.6417`), unseen-schema transfer (`0.3250 -> 0.7875`, `0.7361 -> 0.7778`), GSM8K (`0.7267 -> 0.7933`), ARC-Challenge (`0.9133 -> 0.9200`), and JSON formatting (`0.7750 -> 1.0000`).
 
 ## Reproduce, Builds On & Limits
 
